@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="assets/gsap.min.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; height: 1920px; overflow: hidden; background: #d9d5d4; }
+      #root { position: relative; width: 1080px; height: 1920px; overflow: hidden; }
+      #camera, .l, .g { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; }
+      #camera { transform-origin: 540px 1000px; }
+      /* cada peça gira/escala em torno do próprio ponto de apoio */
+      #palmeira1 { transform-origin: 1130px 700px; }
+      #palmeira2 { transform-origin: 1075px 1010px; }
+      #fogo1 { transform-origin: 122px 912px; }
+      #fogo2 { transform-origin: 281px 820px; }
+      #fogo3 { transform-origin: 818px 885px; }
+      #g20 { transform-origin: 420px 1250px; }
+      #g27 { transform-origin: 720px 1250px; }
+      #gpessoa { transform-origin: 540px 1920px; }
+      #gtopo { transform-origin: 540px 320px; }
+      #gnome { transform-origin: 540px 320px; }
+      #seta { transform-origin: 168px 726px; }
+      #pino { transform-origin: 857px 742px; }
+      /* varredura de luz recortada pelo alfa da própria camada */
+      .luz { mix-blend-mode: screen; -webkit-mask-size: 1080px 1920px; mask-size: 1080px 1920px; overflow: hidden; }
+      .luz i {
+        position: absolute; top: -200px; left: -420px; width: 260px; height: 2400px;
+        background: linear-gradient(90deg, #ffc76a00, #ffe2a8cc 45%, #ffffff 50%, #ffe2a8cc 55%, #ffc76a00);
+      }
+      #luz20 { -webkit-mask-image: url(assets/num20.png); mask-image: url(assets/num20.png); }
+      #luz27 { -webkit-mask-image: url(assets/num27.png); mask-image: url(assets/num27.png); }
+      #luznome { -webkit-mask-image: url(assets/logo_nome.png); mask-image: url(assets/logo_nome.png); }
+      #brilho { mix-blend-mode: screen; opacity: 0; background: radial-gradient(ellipse 620px 260px at 540px 320px, #ffb84799, #ffb84700 70%); }
+      #flash { background: #fff3da; opacity: 0; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="10" data-width="1080" data-height="1920">
+      <div id="camera" data-layout-allow-overflow>
+        <img class="l" id="fundo" src="assets/fundo.jpg" alt="" />
+        <canvas class="l" id="mar" width="1080" height="1920"></canvas>
+        <img class="l" id="palmeira1" src="assets/palmeira1.png" alt="" />
+        <img class="l" id="palmeira2" src="assets/palmeira2.png" alt="" />
+        <img class="l" id="fogo1" src="assets/fogo1.png" alt="" />
+        <img class="l" id="fogo2" src="assets/fogo2.png" alt="" />
+        <img class="l" id="fogo3" src="assets/fogo3.png" alt="" />
+        <canvas class="l" id="faiscas" width="1080" height="1920"></canvas>
+        <div class="g" id="g20"><img class="l" src="assets/num20.png" alt="" /><div class="l luz" id="luz20"><i></i></div></div>
+        <div class="g" id="g27"><img class="l" src="assets/num27.png" alt="" /><div class="l luz" id="luz27"><i></i></div></div>
+        <div class="l" id="brilho"></div>
+        <div class="g" id="gtopo"><img class="l" src="assets/logo_topo.png" alt="" /></div>
+        <div class="g" id="gnome"><img class="l" src="assets/logo_nome.png" alt="" /><div class="l luz" id="luznome"><i></i></div></div>
+        <img class="l" id="linha1" src="assets/linha1.png" alt="" />
+        <img class="l" id="linha2" src="assets/linha2.png" alt="" />
+        <img class="l" id="linha3" src="assets/linha3.png" alt="" />
+        <img class="l" id="seta" src="assets/seta.png" alt="" />
+        <img class="l" id="pino" src="assets/pino.png" alt="" />
+        <canvas class="l" id="poeira" width="1080" height="1920"></canvas>
+        <div class="g" id="gpessoa">
+          <img class="l" src="assets/pessoa.png" alt="" />
+          <img class="l" id="assinatura" src="assets/assinatura.png" alt="" />
+          <img class="l" id="arroba" src="assets/arroba.png" alt="" />
+        </div>
+      </div>
+      <div class="l" id="flash"></div>
+    </div>
+    <script>
+      const DUR = 10;
+      // estouros: [camada, x, y, instante do estouro]
+      const FOGOS = [
+        ["fogo2", 281, 820, 1.55], ["fogo3", 818, 885, 1.8], ["fogo1", 122, 912, 2.1],
+        ["fogo2", 281, 820, 4.3], ["fogo1", 122, 912, 4.9], ["fogo3", 818, 885, 5.4],
+        ["fogo1", 122, 912, 7.6], ["fogo3", 818, 885, 7.95], ["fogo2", 281, 820, 8.3],
+      ];
+
+      const tl = gsap.timeline({ paused: true });
+      // câmera: assenta na entrada e segue num empurrão lento até o fim
+      tl.fromTo("#camera", { scale: 1.14 }, { scale: 1, duration: 2.4, ease: "expo.out" }, 0);
+      tl.to("#camera", { scale: 1.022, duration: DUR - 2.4, ease: "sine.inOut" }, 2.4);
+
+      // 1. cenário
+      tl.fromTo("#palmeira1", { x: 330, rotation: 16 }, { x: 0, rotation: 0, duration: 1.3, ease: "power3.out" }, 0.05);
+      tl.fromTo("#palmeira2", { x: 300, rotation: 12 }, { x: 0, rotation: 0, duration: 1.3, ease: "power3.out" }, 0.2);
+      // 2. artista
+      tl.fromTo("#gpessoa", { y: 1400 }, { y: 0, duration: 1.15, ease: "expo.out" }, 0);
+      // 3. 2027 sai de trás do artista
+      tl.fromTo("#g20", { x: 420, y: 120, scale: 0.55, rotation: 14 }, { x: 0, y: 0, scale: 1, rotation: 0, duration: 0.95, ease: "back.out(1.25)" }, 0.95);
+      tl.fromTo("#g27", { x: -420, y: 120, scale: 0.55, rotation: -14 }, { x: 0, y: 0, scale: 1, rotation: 0, duration: 0.95, ease: "back.out(1.25)" }, 1.05);
+      tl.fromTo(["#g20", "#g27"], { opacity: 0 }, { opacity: 1, duration: 0.12 }, 0.95);
+      // 4. logo bate com flash
+      tl.fromTo(["#gtopo", "#gnome"], { scale: 2.3, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.34, ease: "power4.in" }, 1.36);
+      tl.fromTo("#flash", { opacity: 0 }, { opacity: 0.75, duration: 0.05, ease: "none" }, 1.66);
+      tl.to("#flash", { opacity: 0, duration: 0.45, ease: "power2.out" }, 1.71);
+      tl.to("#root", { keyframes: { y: [0, 15, -9, 5, 0], x: [0, -7, 5, -2, 0], scale: [1, 1.022, 1.02, 1.012, 1] }, duration: 0.36, ease: "none" }, 1.7);
+      tl.fromTo("#brilho", { opacity: 0 }, { opacity: 1, duration: 0.08 }, 1.68);
+      tl.to("#brilho", { opacity: 0, duration: 1.1, ease: "power2.out" }, 1.76);
+      // 5. informações, uma linha por vez
+      // a primeira divide o brilho com o logo: entra junto, sem recorte
+      tl.fromTo("#linha1", { opacity: 0 }, { opacity: 1, duration: 0.06 }, 1.64);
+      ["#linha2", "#linha3"].forEach((l, i) => {
+        tl.fromTo(l, { clipPath: "inset(0px 540px 0px 540px)" }, { clipPath: "inset(0px 290px 0px 290px)", duration: 0.55, ease: "power3.out" }, 1.95 + i * 0.2);
+        tl.fromTo(l, { opacity: 0 }, { opacity: 1, duration: 0.1 }, 1.95 + i * 0.2);
+      });
+      // 6. detalhes
+      tl.fromTo("#seta", { x: -90, y: -90, opacity: 0 }, { x: 0, y: 0, opacity: 1, duration: 0.5, ease: "back.out(2)" }, 2.75);
+      tl.fromTo("#pino", { y: -110, scale: 0.4, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.55, ease: "back.out(2)" }, 2.9);
+      tl.fromTo("#assinatura", { clipPath: "inset(1700px 710px 70px 370px)" }, { clipPath: "inset(1700px 360px 70px 370px)", duration: 0.95, ease: "power1.inOut" }, 2.6);
+      tl.fromTo("#arroba", { opacity: 0, y: 22 }, { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" }, 3.3);
+
+      // sustentação: vento, brilho e chamadas até o fim
+      [[3.6, "#luznome i"], [4.4, "#luz20 i"], [4.75, "#luz27 i"], [6.9, "#luznome i"], [7.7, "#luz20 i"], [8.05, "#luz27 i"]].forEach(([t, el]) =>
+        tl.fromTo(el, { x: 0, skewX: -18 }, { x: 1900, skewX: -18, duration: 1.15, ease: "power1.inOut", immediateRender: t < 5 }, t));
+      [3.9, 7.2].forEach((t) => {
+        tl.to("#brilho", { opacity: 0.55, duration: 0.45, ease: "sine.inOut" }, t);
+        tl.to("#brilho", { opacity: 0, duration: 0.8, ease: "sine.inOut" }, t + 0.45);
+      });
+      [4.6, 6.2, 8.4].forEach((t) => {
+        tl.to("#seta", { keyframes: { x: [0, 13, 0, 9, 0], y: [0, 13, 0, 9, 0] }, duration: 0.8, ease: "sine.inOut" }, t);
+        tl.to("#pino", { keyframes: { y: [0, -17, 0, -8, 0] }, duration: 0.8, ease: "sine.inOut" }, t + 0.25);
+      });
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = tl;
+
+      // ---- camadas geradas: tudo é função pura do tempo ----
+      const $ = (id) => document.getElementById(id);
+      const rnd = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+      const clamp = (v) => Math.max(0, Math.min(1, v));
+
+      // mar: desloca o próprio fundo só dentro da faixa de água
+      const gl = $("mar").getContext("webgl", { preserveDrawingBuffer: true, premultipliedAlpha: false });
+      let uT = null;
+      function iniciaMar(img) {
+        const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+        const pr = gl.createProgram();
+        gl.attachShader(pr, sh(gl.VERTEX_SHADER, "attribute vec2 p;varying vec2 v;void main(){v=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}"));
+        gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, `precision highp float;varying vec2 v;uniform sampler2D s;uniform float t;
+          const float TOPO=1128., BASE=1690.;
+          void main(){
+            vec2 p=v*vec2(1080.,1920.);
+            float praia=BASE-p.x*.13;
+            float m=smoothstep(TOPO,TOPO+50.,p.y)*(1.-smoothstep(praia-70.,praia,p.y));
+            float d=clamp((p.y-TOPO)/(BASE-TOPO),0.,1.);
+            float f=mix(.16,.05,d);
+            vec2 o=vec2(sin(p.y*f+t*2.1+sin(p.x*.011)*2.)*mix(2.,7.,d), sin(p.y*f*.6-t*1.7+p.x*.013)*mix(1.5,6.,d));
+            vec3 c=texture2D(s,(p+o*m)/vec2(1080.,1920.)).rgb;
+            float g=sin(p.x*.034+t*1.1+floor(p.y/9.)*2.4)*sin(p.y*.698-t*1.6);
+            c+=vec3(1.,.8,.52)*smoothstep(.72,1.,g)*.2*(1.-d*.7);
+            gl_FragColor=vec4(c,m);
+          }`));
+        gl.linkProgram(pr); gl.useProgram(pr);
+        gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+        const a = gl.getAttribLocation(pr, "p");
+        gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+        gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img);
+        for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        uT = gl.getUniformLocation(pr, "t");
+      }
+
+      const cf = $("faiscas").getContext("2d");
+      const cp = $("poeira").getContext("2d");
+
+      function desenhaFogos(t) {
+        cf.clearRect(0, 0, 1080, 1920);
+        cf.globalCompositeOperation = "lighter";
+        cf.lineCap = "round";
+        const vis = { fogo1: [0, 1], fogo2: [0, 1], fogo3: [0, 1] };
+        FOGOS.forEach(([id, x, y, t0], n) => {
+          const k = t - t0;
+          if (k > -0.45 && k < 0) { // subida
+            const u = 1 + k / 0.45;
+            const yy = 1130 + (y - 1130) * (1 - (1 - u) * (1 - u));
+            const g = cf.createLinearGradient(x, yy, x, yy + 90);
+            g.addColorStop(0, "rgba(255,235,180,.95)"); g.addColorStop(1, "rgba(255,180,80,0)");
+            cf.strokeStyle = g; cf.lineWidth = 4;
+            cf.beginPath(); cf.moveTo(x, yy); cf.lineTo(x, yy + 90); cf.stroke();
+          }
+          if (k < 0) return;
+          // o desenho original abre, segura e apaga; o último estouro de cada ponto fica aceso
+          const ultimo = !FOGOS.some((f) => f[0] === id && f[3] > t0);
+          const some = ultimo ? 1 : 1 - clamp((k - 1.2) / 0.9);
+          vis[id] = [clamp(k / 0.12) * some * (0.88 + 0.12 * Math.sin(t * 23 + n)), 0.25 + 0.75 * (1 - Math.pow(1 - clamp(k / 0.5), 4))];
+          if (k < 1.5) {
+            const e = 1 - Math.pow(1 - k / 1.5, 3);
+            const luz = cf.createRadialGradient(x, y, 0, x, y, 190);
+            const f = Math.exp(-k * 5) * 0.75;
+            luz.addColorStop(0, `rgba(255,225,160,${f})`); luz.addColorStop(1, "rgba(255,180,80,0)");
+            cf.fillStyle = luz; cf.fillRect(x - 190, y - 190, 380, 380);
+            for (let i = 0; i < 64; i++) {
+              const an = (i / 64) * 6.2832 + rnd(i + n * 70) * 0.1;
+              const r = (75 + 75 * rnd(i * 3 + n)) * e;
+              const px = x + Math.cos(an) * r, py = y + Math.sin(an) * r + 38 * k * k;
+              const al = Math.pow(1 - k / 1.5, 1.4);
+              const c = 14 * (1 - e) + 3;
+              cf.strokeStyle = `rgba(255,${200 + 40 * rnd(i)},${110 + 70 * rnd(i + 9)},${al})`;
+              cf.lineWidth = 2.4;
+              cf.beginPath(); cf.moveTo(px, py); cf.lineTo(px - Math.cos(an) * c, py - Math.sin(an) * c); cf.stroke();
+            }
+          }
+        });
+        for (const id in vis) gsap.set("#" + id, { opacity: vis[id][0], scale: vis[id][1] });
+      }
+
+      function desenhaPoeira(t) {
+        cp.clearRect(0, 0, 1080, 1920);
+        cp.globalCompositeOperation = "lighter";
+        const ganho = clamp(t / 1.2);
+        for (let i = 0; i < 70; i++) {
+          const z = 0.4 + rnd(i) * 1.1;
+          const y = 1990 - ((rnd(i + 200) * 2050 + t * (45 + 75 * z)) % 2050);
+          const x = rnd(i + 400) * 1080 + Math.sin(t * 0.9 + i) * 24 * z;
+          // longe do rosto e do texto
+          const dx = (x - 560) / 250, dy = (y - 860) / 270;
+          const al = ganho * (0.35 + 0.65 * Math.pow(Math.abs(Math.sin(t * 1.6 + i * 1.7)), 2)) * clamp(dx * dx + dy * dy - 0.8) * clamp((y - 560) / 200);
+          if (al < 0.01) continue;
+          const r = 4 + 9 * z;
+          const g = cp.createRadialGradient(x, y, 0, x, y, r);
+          g.addColorStop(0, `rgba(255,236,190,${al})`); g.addColorStop(0.3, `rgba(255,190,90,${al * 0.7})`); g.addColorStop(1, "rgba(255,160,50,0)");
+          cp.fillStyle = g; cp.fillRect(x - r, y - r, r * 2, r * 2);
+        }
+        // estilhaços dourados no impacto do logo
+        const k = t - 1.68;
+        if (k > 0 && k < 1.3) for (let i = 0; i < 90; i++) {
+          const lado = rnd(i + 5) * 2 - 1, v = 260 + 520 * rnd(i + 30), e = 1 - Math.pow(1 - k / 1.3, 3);
+          const x = 540 + lado * 360 + lado * v * 0.75 * e, y = 320 + (rnd(i + 60) - 0.62) * v * e + 260 * k * k;
+          const s = 2 + 4 * rnd(i + 90);
+          cp.fillStyle = `rgba(255,${185 + 55 * rnd(i)},90,${Math.pow(1 - k / 1.3, 1.2)})`;
+          cp.fillRect(x - s / 2, y - s / 2, s, s);
+        }
+      }
+
+      function desenha(t) {
+        if (uT) { gl.uniform1f(uT, t); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+        desenhaFogos(t);
+        desenhaPoeira(t);
+        // vento entra depois que a palmeira assenta
+        const w = clamp((t - 0.9) / 0.8);
+        gsap.set("#palmeira1", { skewY: w * 1.5 * Math.sin(t * 1.55) });
+        gsap.set("#palmeira2", { skewX: w * 1.9 * Math.sin(t * 1.35 + 1) });
+      }
+      window.__hf = window.__hf || {};
+      window.__hf.buildReady = window.__hf.buildReady || {};
+      window.__hf.buildReady.mar = $("fundo").decode().then(() => { iniciaMar($("fundo")); desenha(tl.time()); });
+      window.addEventListener("hf-seek", (e) => desenha(e.detail.time));
+      desenha(0);
+    </script>
+  </body>
+</html>
